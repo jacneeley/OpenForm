@@ -7,6 +7,7 @@ from typing import Annotated, Optional
 
 from fastapi import Depends
 from sqlmodel import Field, Session, SQLModel, create_engine
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 __sqlite_config = {
     "url": "sqlite:///instance/database.db",
@@ -100,3 +101,12 @@ class Submission(SQLModel, table=True):
     user_addr: str = Field(default=None, primary_key=True)
     user_choice: str = Field(index=True)
     create_time: dt = Field(index=True)
+
+class Settings(BaseSettings):
+    user: str
+    user_cred: str
+    api_session_secret:str
+    https:str
+    enc:str
+
+    model_config = SettingsConfigDict(env_file="../.env")

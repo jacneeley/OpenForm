@@ -9,7 +9,6 @@ from sqlmodel import Session, select
 
 from model.models import get_session, Choices, Submission
 
-load_dotenv()
 DB_SESSION = Annotated[Session, Depends(get_session)]
 
 
@@ -32,10 +31,11 @@ def submit_choice(session: DB_SESSION, choice):
 
 
 def submit_auth(auth: dict[str, str]) -> bool:
-    user = os.environ['USER']
+    load_dotenv()
+    user = os.environ['USER_NAME']
     pwd = os.environ['USER_CRED']
 
-    return auth['username'] == user and auth['password'] == pwd
+    return (auth['username'] == user and auth['password'] == pwd)
 
 
 def log_client_host(cip: str, choice: str, session: DB_SESSION) -> bool:
