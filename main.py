@@ -12,12 +12,14 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.security import OAuth2PasswordRequestForm
 
+# TODO: from slowapi import Limiter, _rate_limit_exceeded_handler -> investigate this further: https://stackoverflow.com/questions/65491184/ratelimit-in-fastapi
+
 from sqlmodel import Session
 
 from starlette.middleware.sessions import SessionMiddleware
 import starlette.status as status
 
-from model.service import submit_choice, get_choices, submit_login, mng_client_host, rollback, commit, show_log
+from model.service import submit_choice, get_choices, submit_login, mng_client_host, rollback, commit, show_log, list_logs
 from model.models import startup_engine, get_session
 
 load_dotenv()
@@ -68,8 +70,14 @@ async def auth_login(request: Request, form: OAuth2PasswordRequestForm = Depends
 
     if "return_to" in request.session:
         return_to = request.session.get("return_to", "")
-        RedirectResponse(url=request.url_for(return_to),
-                         status_code=status.HTTP_302_FOUND)
+        if "log" in return_to:
+            url_pieces:list[str] = return_to.split("/")
+            return RedirectResponse(url=request.url_for('show_log_file', **{'log_file': url_pieces[-1] }),
+                            status_code=status.HTTP_303_SEE_OTHER)
+        if "log" not in return_to:
+             return RedirectResponse(url=return_to,
+                            status_code=status.HTTP_302_FOUND)
+
     return RedirectResponse(url=request.url_for("portal"), status_code=status.HTTP_302_FOUND)
 
 
@@ -112,6 +120,7 @@ async def submit(request: Request, choice: Annotated[str, Form()], session: DB_S
 @app.get("/portal", response_class=HTMLResponse)
 async def portal(request: Request, session: DB_SESSION):
     if 'active_user' not in request.session or not request.session['active_user']:
+        request.session['return_to'] = 'portal'
         return RedirectResponse(url=request.url_for("login"), status_code=status.HTTP_302_FOUND)
     choices = get_choices(session, full=True)
     return templates.TemplateResponse(request=request, name="portal.html", context={"choices": choices})
@@ -127,19 +136,32 @@ async def error(request: Request):
     return templates.TemplateResponse(request=request, name="error.html")
 
 
-@app.get("/log/{log_file}")
+@app.get("/log/{log_file}", response_class=HTMLResponse)
 async def show_log_file(request: Request, log_file: str | None = None):
-    if 'user_addr' not in request.session:
+    log_file = log_file.rstrip(".log")
+    if 'active_user' not in request.session:
         request.session['return_to'] = f'/log/{log_file}'
         return RedirectResponse(url=request.url_for("login"), status_code=status.HTTP_302_FOUND)
 
-    return show_log(log_file)
+    return f"<html><h1>Log {log_file}</h1>{show_log(log_file)}</html>"
 
 
 @app.get("/show_logs", response_class=HTMLResponse)
 async def show_logs(request: Request):
-    # TODO: just show all of the log files in a <ul> with <a> tags opening the file on click.
-    pass
+    if 'active_user' not in request.session:
+        request.session['return_to'] = '/show_logs'
+        return RedirectResponse(url=request.url_for("login"), status_code=status.HTTP_302_FOUND)
+    
+    logs = list_logs()
+    for i, log in enumerate(logs):
+        logs[i] = f'<ul><a href="/log/{log}">{log}</a></ul>'
+    log_tags = ''.join(logs)
+    return f"""
+        <html>
+            <h1>Logs</h1>
+            <ul>{log_tags}</ul>
+        </html>
+    """
 
 
 @app.get("/download")

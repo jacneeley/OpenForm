@@ -1,4 +1,6 @@
-""""Business" Logic. Whatever that means."""
+"""
+"Business" Logic. Whatever that means.
+"""
 
 import os
 import logging
@@ -34,7 +36,11 @@ def submit_choice(session, choice: str = ""):
 
 def submit_login(auth: dict[str, str], enc: str) -> bool:
     try:
-        if not auth or ("username" not in auth or "password" not in auth):
+        if not auth:
+            return False
+        
+        if "username" not in auth or "password" not in auth:
+            logger.warning("%s - WARNING: login w/credentials: %s", datetime.now(timezone.utc), auth)
             return False
 
         auth['username'] = b64encode(
@@ -47,7 +53,11 @@ def submit_login(auth: dict[str, str], enc: str) -> bool:
         logger.info("%s - INFO: Log in attempt: %s",
                     datetime.now(timezone.utc), auth)
 
-        return repo.submit_auth(auth)
+        if not repo.submit_auth(auth):
+            logger.warning("%s - WARNING: login failed...", datetime.now(timezone.utc))
+            return False
+
+        return True
     except Exception as e:
         logger.error("%s - ERROR: %s", datetime.now(timezone.utc), str(e))
         return False
@@ -86,14 +96,24 @@ def show_log(log_file: str | None = None):
             return "Log File Was Not Found..."
 
         log_for_day = []
-        with open(file=f".logs/{log_file}.log", OpenTextMode="r", encoding="UTF-8") as f:
+        with open(file=f".logs/{log_file}.log", mode="r", encoding="UTF-8") as f:
             log_for_day = f.readlines()
 
-        return "\n".join(log_for_day)
+        return '<br>'.join(log_for_day)
 
     except Exception as e:
         logger.error("%s - ERROR: %s", datetime.now(timezone.utc), str(e))
         return "An Error Occurred Attempting To Read Log File."
+    
+def list_logs():
+    try:
+        logs = os.listdir(".logs/")
+        logs.sort(reverse=True)
+        return logs
+        
+    except Exception as e:
+        logger.error("%s - ERROR: %s", datetime.now(timezone.utc), str(e))
+        return "An Error Occurred..."
 
 
 def rollback(transaction, session):
